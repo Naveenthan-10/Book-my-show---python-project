@@ -1,0 +1,562 @@
+import tkinter as tk
+from PIL import Image, ImageTk
+from tkinter import messagebox, ttk
+# import mysql.connector
+# from mysql.connector import Error
+import hashlib
+import pymysql
+
+
+current_user = None
+current_mobile = None
+
+
+
+def hash_password(password: str) -> str:
+    """Return a hex SHA-256 hash of the given password string."""
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+
+def connect_db():
+    try:
+        return pymysql.connect(
+            host="localhost",
+            user="root",
+            password="Naveen@0000",
+            database="bms"
+        )
+    except Exception as e:   # generic exception
+        messagebox.showerror("DB Connect Error", f"{e}")
+        raise
+
+
+
+def page(project_page):
+    project_page.tkraise()
+
+
+# Register / Login
+
+def register():
+    username_reg = username_entry.get().strip()
+    age_reg = age_entry.get().strip()
+    pass_reg = password_entry.get()
+    pass_re_reg = password_entry_con.get()
+    mobile_reg = mobile_number_entry.get().strip()
+    email_reg = email_entry.get().strip()
+
+    if not all([username_reg, pass_reg, pass_re_reg, mobile_reg, email_reg, age_reg]):
+        messagebox.showerror("Error", "Fill all the boxes correctly!")
+        return
+
+    if not age_reg.isdigit():
+        messagebox.showerror("Invalid Age", "Age must be a number.")
+        return
+
+    if pass_reg != pass_re_reg:
+        messagebox.showerror("Password mismatch", "Passwords do not match, Enter Correctly.")
+        return
+
+    if not mobile_reg.isdigit() or len(mobile_reg) != 10:
+        messagebox.showerror("Invalid Phone", "Enter a valid 10-digit phone number.")
+        return
+
+    try:
+        db = connect_db()
+        cursor = db.cursor()
+
+        # CHANGE: Hash before storing
+        hashed_pw = hash_password(pass_reg)
+
+        query = (
+            "INSERT INTO user_bms (name, age, password, phone, email) "
+            "VALUES (%s, %s, %s, %s, %s)"
+        )
+        cursor.execute(query, (username_reg, int(age_reg), hashed_pw, mobile_reg, email_reg))
+        db.commit()
+        cursor.close()
+        db.close()
+
+        messagebox.showinfo("Success", "Registration Successful!")
+        clear_register_fields()
+        login_page.tkraise()
+
+    except Error as e:
+        messagebox.showerror("DB Error", f"Application error: {e}")
+
+
+def login():
+    global current_user, current_mobile
+    username_login = username_reg_entry.get().strip()
+    password_login = password_reg_entry.get()
+
+    if not all([username_login, password_login]):
+        messagebox.showerror("Error", "Fill all the boxes correctly!")
+        return
+
+    try:
+        db = connect_db()
+        cursor = db.cursor()
+
+        cursor.execute("SELECT password, phone FROM user_bms WHERE name = %s", (username_login,))
+        row = cursor.fetchone()
+        cursor.close()
+        db.close()
+
+        if row:
+            stored_hashed_pw, mobile_no = row
+            entered_hashed_pw = hash_password(password_login)
+
+            if stored_hashed_pw == entered_hashed_pw:
+                current_user = username_login
+                current_mobile = mobile_no
+                messagebox.showinfo("Login Successful", f"Welcome, {username_login}!")
+                movie_selection.tkraise()
+            else:
+                messagebox.showerror("Login Failed", "Invalid username or password!")
+        else:
+            messagebox.showerror("Login Failed", "User not found!")
+
+    except Error as e:
+        messagebox.showerror("Error", f"Something went wrong: {e}")
+
+
+def clear_login_fields():
+    username_reg_entry.delete(0, tk.END)
+    password_reg_entry.delete(0, tk.END)
+
+
+def clear_register_fields():
+    username_entry.delete(0, tk.END)
+    password_entry.delete(0, tk.END)
+    password_entry_con.delete(0, tk.END)
+    mobile_number_entry.delete(0, tk.END)
+    email_entry.delete(0, tk.END)
+    age_entry.delete(0, tk.END)
+
+
+# Booking flow
+
+def book_ticket():
+    selected_movie, selected_time, selected_theatre = (
+        movie_var.get(),
+        timing_var.get(),
+        theatre_var.get(),
+    )
+
+    if (
+        selected_movie == "Select a Movie"
+        or selected_time == "Select Show Time"
+        or selected_theatre == "Select a theatre"
+    ):
+        messagebox.showerror(
+            "Selection Error",
+            "Please select all Theatre and movie and showtime.",
+        )
+    else:
+        messagebox.showinfo(
+            "Booking Confirmed",
+            f"You have booked '{selected_movie}' at {selected_time} in {selected_theatre}.\nNow select the Seats and Tickets you want !!!",
+        )
+        ticket_selection_page.tkraise()
+
+
+# UI setup
+
+root = tk.Tk()
+root.geometry("1920x1080+0+0")
+root.title("BOOK MY SHOW")
+root.state("zoomed")
+root.config(bg="gray")
+
+container = tk.Frame(root, bg="gray")
+container.place(x=0, y=0, width=1920, height=1080)
+
+first_page = tk.Frame(container, bg="gray")
+second_page = tk.Frame(container, bg="gray")
+reg_page = tk.Frame(container, bg="gray")
+login_page = tk.Frame(container, bg="gray")
+movie_selection = tk.Frame(container, bg="gray")
+ticket_selection_page = tk.Frame(container, bg="gray")
+seat_selection_page = tk.Frame(container, bg="gray")
+bill_page = tk.Frame(container, bg="gray")
+
+for project_page in (
+    first_page,
+    second_page,
+    reg_page,
+    login_page,
+    movie_selection,
+    ticket_selection_page,
+    seat_selection_page,
+    bill_page,
+):
+    project_page.place(x=0, y=0, width=1920, height=1080)
+
+# first page
+heading1 = tk.Label(first_page, text="BOOK MY SHOW")
+heading1.place(x=600, y=40)
+heading1.config(font=("Arial", 25, "bold"), bg="black", fg="white", padx=10, pady=10)
+
+try:
+    img = Image.open("book_my_show.png")
+    img = img.resize((700, 400))
+    img1 = ImageTk.PhotoImage(img)
+    tk.Label(first_page, image=img1).place(x=450, y=150)
+except Exception as x:
+    messagebox.showerror("Image Error", f"Failed to load image: {x}")
+
+btn = tk.Button(first_page, text="Enter", command=lambda: page(second_page))
+btn.place(x=1200, y=650)
+btn.config(font=("Arial", 20), foreground="white", background="black")
+
+exit_btn = tk.Button(first_page, text="Exit", command=root.quit)
+exit_btn.place(x=350, y=650)
+exit_btn.config(font=("Arial", 20), bg="black", fg="white")
+
+first_page.tkraise()
+
+# second_page
+heading2 = tk.Label(second_page, text="Welcome to -- BOOK MY SHOW --")
+heading2.place(x=550, y=50)
+heading2.config(font=("Arial", 25), bg="black", fg="white", pady=10, padx=10)
+
+btn1 = tk.Button(second_page, text="Login Page", command=lambda: page(login_page))
+btn1.place(x=690, y=250)
+btn1.config(font=("Arial", 20), foreground="white", background="black")
+
+btn2 = tk.Button(second_page, text="Register Page", command=lambda: page(reg_page))
+btn2.place(x=670, y=350)
+btn2.config(font=("Arial", 20), foreground="white", background="black")
+
+btn3 = tk.Button(second_page, text="Go Back", command=lambda: page(first_page))
+btn3.place(x=700, y=450)
+btn3.config(font=("Arial", 20), foreground="white", background="black")
+
+exit_btn = tk.Button(second_page, text="Exit", command=root.quit)
+exit_btn.place(x=730, y=550)
+exit_btn.config(font=("Arial", 20), bg="black", fg="white")
+
+# login page
+heading2 = tk.Label(login_page, text="Welcome to -- BOOK MY SHOW --")
+heading2.place(x=550, y=50)
+heading2.config(font=("Arial", 20), bg="black", fg="white", padx=10, pady=10)
+
+heading_login = tk.Label(login_page, text="Login page")
+heading_login.place(x=650, y=150)
+heading_login.config(font=("Arial", 25), fg="black", bg="white", padx=5, pady=5)
+
+username_reg = tk.Label(login_page, text="Username")
+username_reg.place(x=450, y=300)
+username_reg.config(font=("Arial", 25), fg="black", bg="white")
+
+username_reg_entry = tk.Entry(login_page)
+username_reg_entry.place(x=750, y=300)
+username_reg_entry.config(font=("Arial", 25), fg="black", bg="white")
+
+password_reg = tk.Label(login_page, text="Password")
+password_reg.place(x=450, y=400)
+password_reg.config(font=("Arial", 25), fg="black", bg="white")
+
+password_reg_entry = tk.Entry(login_page, show="*")
+password_reg_entry.place(x=750, y=400)
+password_reg_entry.config(font=("Arial", 25), fg="black", bg="white")
+
+btn4 = tk.Button(login_page, text="Go Back", command=lambda: [clear_login_fields(), page(second_page)])
+btn4.place(x=550, y=550)
+btn4.config(font=("Arial", 20), foreground="white", background="black")
+
+button_reg = tk.Button(login_page, text="Submit", command=login)
+button_reg.place(x=800, y=550)
+button_reg.config(font=("Arial", 20), fg="white", bg="black")
+
+# register page
+heading3 = tk.Label(reg_page, text="Register page")
+heading3.place(x=700, y=30)
+heading3.config(font=("Dancing Script", 25), fg="white", bg="black", padx=5, pady=5)
+
+username = tk.Label(reg_page, text="Username:")
+username.place(x=350, y=130)
+username.config(font=("Arial", 25), fg="black", bg="white")
+
+username_entry = tk.Entry(reg_page)
+username_entry.place(x=750, y=130)
+username_entry.config(font=("Arial", 25), fg="black", bg="white")
+
+password = tk.Label(reg_page, text="Password:")
+password.place(x=350, y=230)
+password.config(font=("Arial", 25), fg="black", bg="white")
+
+password_entry = tk.Entry(reg_page, show="*")
+password_entry.place(x=750, y=230)
+password_entry.config(font=("Arial", 25), fg="black", bg="white")
+
+password_confirm = tk.Label(reg_page, text="Confirm Password:")
+password_confirm.place(x=350, y=330)
+password_confirm.config(font=("Arial", 25), fg="black", bg="white")
+
+password_entry_con = tk.Entry(reg_page, show="*")
+password_entry_con.place(x=750, y=330)
+password_entry_con.config(font=("Arial", 25), fg="black", bg="white")
+
+mobile_number = tk.Label(reg_page, text="Phone Number:")
+mobile_number.place(x=350, y=430)
+mobile_number.config(font=("Arial", 25), fg="black", bg="white")
+
+mobile_number_entry = tk.Entry(reg_page)
+mobile_number_entry.place(x=750, y=430)
+mobile_number_entry.config(font=("Arial", 25), fg="black", bg="white")
+
+email_label = tk.Label(reg_page, text="E-mail:")
+email_label.place(x=350, y=530)
+email_label.config(font=("Arial", 25), fg="black", bg="white")
+
+email_entry = tk.Entry(reg_page)
+email_entry.place(x=750, y=530)
+email_entry.config(font=("Arial", 25), fg="black", bg="white")
+
+age_label = tk.Label(reg_page, text="Age:")
+age_label.place(x=350, y=630)
+age_label.config(font=("Arial", 25), fg="black", bg="white")
+
+age_entry = tk.Entry(reg_page)
+age_entry.place(x=750, y=630)
+age_entry.config(font=("Arial", 25), fg="black", bg="white")
+
+btn5 = tk.Button(reg_page, text="Go Back", command=lambda: [clear_register_fields(), page(second_page)])
+btn5.place(x=750, y=700)
+btn5.config(font=("Arial", 20), foreground="white", background="black")
+
+button = tk.Button(reg_page, text="Submit", command=register)
+button.place(x=950, y=700)
+button.config(font=("Arial", 20), fg="white", bg="black")
+
+# movie selection page
+heading_movie = tk.Label(movie_selection, text="Select your movie !!!")
+heading_movie.place(x=600, y=50)
+heading_movie.config(font=("Arial", 25), bg="black", fg="white", padx=10, pady=10)
+
+theatre_label = tk.Label(
+    movie_selection, text="Choose theatre :", font=("Arial", 20), bg="gray", fg="black"
+)
+theatre_label.place(x=450, y=200)
+
+theatre_options = ["INOX", "ROX", "ARRS", "Raajam"]
+
+# NOTE: default to an empty string to avoid accidental truthy checks
+theatre_var = tk.StringVar(value="Select a theatre")
+
+# state='readonly' prevents arbitrary input
+theatre_dropdown = ttk.Combobox(
+    movie_selection,
+    textvariable=theatre_var,
+    values=theatre_options,
+    font=("Arial", 20),
+    state="readonly",
+)
+# Show placeholder
+theatre_dropdown.set("Select a theatre")
+
+theatre_dropdown.place(x=750, y=200)
+
+movie_label = tk.Label(movie_selection, text="Choose Movie :", font=("Arial", 20), bg="gray", fg="black")
+movie_label.place(x=450, y=300)
+
+movie_options = ["The Batman", "Inception", "Interstellar", "Fight club", "Spiderman"]
+movie_var = tk.StringVar(value="Select a Movie")
+movie_dropdown = ttk.Combobox(
+    movie_selection, textvariable=movie_var, values=movie_options, font=("Arial", 20), state="readonly"
+)
+movie_dropdown.set("Select a Movie")
+movie_dropdown.place(x=750, y=300)
+
+
+timing_label = tk.Label(movie_selection, text="Choose Timing :", font=("Arial", 20), bg="gray", fg="black")
+timing_label.place(x=450, y=400)
+
+timing_options = ["10:00 AM", "1:00 PM", "4:00 PM", "7:00 PM"]
+timing_var = tk.StringVar(value="Select Show Time")
+
+time_dropdown = ttk.Combobox(
+    movie_selection, textvariable=timing_var, values=timing_options, font=("Arial", 20), state="readonly"
+)
+time_dropdown.set("Select Show Time")
+
+time_dropdown.place(x=750, y=400)
+
+back_button = tk.Button(
+    movie_selection, text="Go Back", command=lambda: page(second_page), font=("Arial", 18), bg="black", fg="white"
+)
+back_button.place(x=600, y=550)
+
+book_button = tk.Button(
+    movie_selection, text="Book Now!", command=book_ticket, font=("Arial", 18), bg="black", fg="white"
+)
+book_button.place(x=900, y=550)
+
+# ticket & seat selection
+ticket_price = 200
+
+seat_heading = tk.Label(
+    ticket_selection_page, text="Tickets and Price", font=("Arial", 25), bg="black", fg="white", padx=10, pady=10
+)
+seat_heading.place(x=600, y=50)
+
+ticket_label = tk.Label(
+    ticket_selection_page,
+    text="Select how many \ntickets you want:",
+    font=("Arial", 20),
+    bg="gray",
+    fg="black",
+)
+
+ticket_label.place(x=450, y=200)
+
+# Use StringVar for ttk.Combobox; convert when using
+# (IntVar sometimes behaves unexpectedly with Combobox)
+ticket_var = tk.StringVar(value="1")
+
+ticket_dropdown = ttk.Combobox(
+    ticket_selection_page, textvariable=ticket_var, values=[str(i) for i in range(1, 16)], font=("Arial", 18)
+)
+
+ticket_dropdown.set("1")
+
+ticket_dropdown.place(x=750, y=220)
+
+price_label = tk.Label(
+    ticket_selection_page, text="Total Price: ₹200", font=("Arial", 20), bg="gray", fg="black"
+)
+price_label.place(x=600, y=350)
+
+
+# callback fn
+# *args positional arguments
+def update_price(*args):
+    try:
+        count = int(ticket_var.get())
+    except ValueError:
+        count = 1
+    total = count * ticket_price
+    price_label.config(text=f"Total Price: ₹{total}")
+
+
+# ensure price updates on change and on load
+ticket_var.trace_add("write", update_price)
+update_price()
+
+seat_btn = tk.Button(
+    ticket_selection_page, text="Select seats", command=lambda: page(seat_selection_page)
+)
+seat_btn.place(x=650, y=450)
+seat_btn.config(font=("Arial", 20), bg="gray", fg="black")
+
+# seat selection page
+seat_select_heading = tk.Label(seat_selection_page, text="Select your seats")
+seat_select_heading.place(x=650, y=50)
+seat_select_heading.config(font=("Arial", 20), bg="black", fg="white", padx=10, pady=10)
+
+selected_seats = set()
+
+
+def create_seats():
+    rows = 5
+    cols = 8
+
+    for i in range(rows):
+        for j in range(cols):
+            seat_id = f"{chr(65 + i)}{j + 1}"
+            seat = tk.Button(
+                seat_selection_page, text=seat_id, width=4, height=2, bg="lightgray"
+            )
+            seat.config(command=lambda b=seat: toggle_seat(b))
+            seat.place(x=400 + j * 60, y=250 + i * 60)
+
+
+def toggle_seat(button):
+    seat_id = button["text"]
+    if seat_id in selected_seats:
+        button.config(bg="lightgray")
+        selected_seats.remove(seat_id)
+    else:
+        button.config(bg="green")
+        selected_seats.add(seat_id)
+
+
+create_seats()
+
+
+def seat_check():
+    try:
+        ticket_confirm = int(ticket_var.get())
+    except ValueError:
+        ticket_confirm = 1
+
+    total_selected_seats = len(selected_seats)
+    if total_selected_seats != ticket_confirm:
+        messagebox.showerror("Seat error", "Please checkout the tickets and seat!")
+    else:
+        page(bill_page)
+        show_bill()
+
+
+book_btn = tk.Button(seat_selection_page, text="Book Now!")
+book_btn.place(x=1000, y=360)
+book_btn.config(font=("Arial", 20), bg="gray", fg="black", command=seat_check)
+
+screen_btn = tk.Button(seat_selection_page, text="Eyes here!")
+screen_btn.place(x=480, y=600)
+screen_btn.config(font=("Arial", 10), bg="gray", fg="black", width=35, height=1)
+
+# bill page
+
+def show_bill():
+    bill_heading = tk.Label(
+        bill_page, text="Billing Summary!", font=("Arial", 20), bg="black", fg="white", padx=10, pady=10
+    )
+    bill_heading.place(x=650, y=50)
+
+    theatre = theatre_var.get()
+    movie = movie_var.get()
+    time = timing_var.get()
+    try:
+        tickets = int(ticket_var.get())
+    except ValueError:
+        tickets = 1
+    seats = ", ".join(sorted(selected_seats))
+    total_price = tickets * ticket_price
+
+    try:
+        db = connect_db()
+        cursor = db.cursor()
+        query = (
+            "INSERT INTO bookings (username, movie, theatre, showtime, ticket_count, total_price) "
+            "VALUES (%s, %s, %s, %s, %s, %s)"
+        )
+        cursor.execute(query, (current_user, movie, theatre, time, tickets, total_price))
+        db.commit()
+        cursor.close()
+        db.close()
+
+    except Error as e:
+        messagebox.showerror("DB Error", f"Booking failed: {e}")
+        return
+
+    details = f"""
+    Thanks for Booking your Show and enjoy the Show!!!\n
+        Theatre: {theatre}
+        Movie: {movie}
+        Time: {time}
+        Tickets: {tickets}
+        Seats: {seats}
+        Total: ₹{total_price}
+    """
+
+    summary = tk.Label(bill_page, text=details, font=("Arial", 18), justify="left", bg="gray", fg="black")
+    summary.place(x=400, y=140)
+
+    back_btn = tk.Button(bill_page, text="Done / Exit", font=("Arial", 18), bg="black", fg="white", command=root.quit)
+    back_btn.place(x=650, y=550)
+
+
+root.mainloop()
